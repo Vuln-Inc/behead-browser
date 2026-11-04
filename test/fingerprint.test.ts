@@ -52,6 +52,7 @@ describe("Behead Patchright fingerprint", () => {
         "bitness",
         "formFactors",
         "fullVersionList",
+        "platformVersion",
         "uaFullVersion",
       ]).then((highEntropy) => ({
         userAgent: navigator.userAgent,
@@ -67,6 +68,11 @@ describe("Behead Patchright fingerprint", () => {
       }
       requestHeaders.set(pathname, headers)
 
+      if (pathname === "/frame.html") {
+        res.writeHead(200, { "Content-Type": "text/html" })
+        res.end(`<!doctype html><script>${workerScript}; surfacePromise.then((res) => parent.postMessage({ ...res, origin: self.origin }, "*"))</script>`)
+        return
+      }
       if (pathname === "/shared.js") {
         res.writeHead(200, { "Content-Type": "text/javascript" })
         res.end(`
@@ -116,6 +122,7 @@ describe("Behead Patchright fingerprint", () => {
             "bitness",
             "formFactors",
             "fullVersionList",
+            "platformVersion",
             "uaFullVersion",
           ]),
           webdriver: navigator.webdriver,
@@ -136,7 +143,7 @@ describe("Behead Patchright fingerprint", () => {
         }
       })
       const dedicatedWorker = await page.evaluate(() => new Promise<any>((resolve, reject) => {
-        const source = `navigator.userAgentData.getHighEntropyValues(["architecture", "bitness", "formFactors", "fullVersionList", "uaFullVersion"]).then(highEntropy => postMessage({ userAgent: navigator.userAgent, brands: navigator.userAgentData.brands, highEntropy }))`
+        const source = `navigator.userAgentData.getHighEntropyValues(["architecture", "bitness", "formFactors", "fullVersionList", "platformVersion", "uaFullVersion"]).then(highEntropy => postMessage({ userAgent: navigator.userAgent, brands: navigator.userAgentData.brands, highEntropy }))`
         const worker = new Worker(URL.createObjectURL(new Blob([source], { type: "text/javascript" })))
         worker.onmessage = (event) => {
           resolve(event.data)
@@ -183,6 +190,7 @@ describe("Behead Patchright fingerprint", () => {
             "bitness",
             "formFactors",
             "fullVersionList",
+            "platformVersion",
             "uaFullVersion",
           ]),
         }
@@ -199,9 +207,32 @@ describe("Behead Patchright fingerprint", () => {
             "bitness",
             "formFactors",
             "fullVersionList",
+            "platformVersion",
             "uaFullVersion",
           ]),
         }
+      })
+      const { controlIframe, opaqueIframe } = await page.evaluate(async () => {
+        const sampleFrame = (sandboxed: boolean) =>
+          new Promise<any>((resolve) => {
+            const iframe = document.createElement("iframe")
+            if (sandboxed) iframe.setAttribute("sandbox", "allow-scripts")
+            const onMessage = (event: MessageEvent) => {
+              if (event.source === iframe.contentWindow) {
+                window.removeEventListener("message", onMessage)
+                iframe.remove()
+                resolve(event.data)
+              }
+            }
+            window.addEventListener("message", onMessage)
+            iframe.src = "/frame.html"
+            document.body.appendChild(iframe)
+          })
+        const [controlIframe, opaqueIframe] = await Promise.all([
+          sampleFrame(false),
+          sampleFrame(true),
+        ])
+        return { controlIframe, opaqueIframe }
       })
 
       const surfaces = {
@@ -212,6 +243,8 @@ describe("Behead Patchright fingerprint", () => {
         serviceWorker,
         popupFingerprint,
         directContextFingerprint,
+        controlIframe,
+        opaqueIframe,
       }
       expect(JSON.stringify(surfaces)).not.toContain("HeadlessChrome")
       expect(requestHeaders.get("/fingerprint-test")?.["user-agent"]).toBe(main.userAgent)
@@ -220,12 +253,18 @@ describe("Behead Patchright fingerprint", () => {
       expect(serviceWorker.userAgent).toBe(main.userAgent)
       expect(popupFingerprint.userAgent).toBe(main.userAgent)
       expect(directContextFingerprint.userAgent).toBe(main.userAgent)
+      expect(controlIframe.userAgent).toBe(main.userAgent)
+      expect(opaqueIframe.userAgent).toBe(main.userAgent)
+      expect(opaqueIframe.origin).toBe("null")
+      expect(Boolean(main.highEntropy.platformVersion)).toBe(true)
       expect(main.highEntropy.fullVersionList).toEqual(browser.fingerprint.userAgentMetadata.fullVersionList)
       expect(dedicatedWorker.highEntropy).toEqual(main.highEntropy)
       expect(sharedWorker.highEntropy).toEqual(main.highEntropy)
       expect(serviceWorker.highEntropy).toEqual(main.highEntropy)
       expect(popupFingerprint.highEntropy).toEqual(main.highEntropy)
       expect(directContextFingerprint.highEntropy).toEqual(main.highEntropy)
+      expect(controlIframe.highEntropy).toEqual(main.highEntropy)
+      expect(opaqueIframe.highEntropy).toEqual(main.highEntropy)
       expect(main.webdriver).toBe(false)
       expect(main.ownsWebdriver).toBe(false)
       expect(main.ownsLanguages).toBe(false)

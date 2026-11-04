@@ -1,4 +1,5 @@
 import { existsSync } from "node:fs"
+import { release } from "node:os"
 import {
   chromium,
   type Browser,
@@ -79,7 +80,7 @@ export function buildBeheadFingerprint(
       fullVersionList: withoutHeadless(native.fullVersionList),
       fullVersion: browserVersion,
       platform: native.platform,
-      platformVersion: native.platformVersion,
+      platformVersion: native.platformVersion || release().split("-")[0] || "1.0.0",
       architecture: native.architecture,
       model: native.model,
       mobile: native.mobile,
@@ -230,13 +231,86 @@ function mergeIgnoreDefaultArgs(
   return defaults
 }
 
+const childAutoAttachParams = {
+  autoAttach: true,
+  waitForDebuggerOnStart: true,
+  flatten: false,
+  filter: [
+    { type: "iframe", exclude: false },
+    { type: "worker", exclude: false },
+    { exclude: true },
+  ],
+}
+
+function sendChildTargetOverride(
+  sendMessage: (sessionId: string, message: string) => Promise<any>,
+  sessionId: string,
+  overrideParams: Record<string, any>,
+): void {
+  void sendMessage(
+    sessionId,
+    JSON.stringify({
+      id: 1,
+      method: "Emulation.setUserAgentOverride",
+      params: overrideParams,
+    }),
+  ).catch(() => undefined)
+  void sendMessage(
+    sessionId,
+    JSON.stringify({
+      id: 2,
+      method: "Target.setAutoAttach",
+      params: childAutoAttachParams,
+    }),
+  ).catch(() => undefined)
+  void sendMessage(
+    sessionId,
+    JSON.stringify({
+      id: 3,
+      method: "Runtime.runIfWaitingForDebugger",
+    }),
+  ).catch(() => undefined)
+}
+
 async function applyFingerprint(page: Page, fingerprint: BeheadFingerprint): Promise<void> {
   const cdp = await page.context().newCDPSession(page)
-  await cdp.send("Emulation.setUserAgentOverride", {
+  const overrideParams = {
     userAgent: fingerprint.userAgent,
     platform: fingerprint.platform,
     userAgentMetadata: fingerprint.userAgentMetadata,
+  }
+  const sendToSession = (sessionId: string, message: string) =>
+    cdp.send("Target.sendMessageToTarget", { sessionId, message })
+
+  cdp.on("Target.attachedToTarget", ({ sessionId }: any) => {
+    if (!sessionId) return
+    sendChildTargetOverride(sendToSession, sessionId, overrideParams)
   })
+
+  cdp.on("Target.receivedMessageFromTarget", ({ sessionId: parentSessionId, message }: any) => {
+    if (!parentSessionId || !message) return
+    try {
+      const parsed = JSON.parse(message)
+      if (parsed.method === "Target.attachedToTarget" && parsed.params?.sessionId) {
+        const nestedSessionId = parsed.params.sessionId
+        const sendNested = (_: string, innerMessage: string) =>
+          sendToSession(
+            parentSessionId,
+            JSON.stringify({
+              id: 10,
+              method: "Target.sendMessageToTarget",
+              params: { sessionId: nestedSessionId, message: innerMessage },
+            }),
+          )
+        sendChildTargetOverride(sendNested, nestedSessionId, overrideParams)
+      }
+    } catch {}
+  })
+
+  await Promise.all([
+    cdp.send("Emulation.setUserAgentOverride", overrideParams),
+    cdp.send("Target.setAutoAttach", childAutoAttachParams as any),
+  ])
 }
 
 async function attachTargetFingerprint(browser: Browser, fingerprint: BeheadFingerprint): Promise<void> {
@@ -304,6 +378,26 @@ async function attachTargetFingerprint(browser: Browser, fingerprint: BeheadFing
     }
   })
 
+  pageCdp.on("Target.receivedMessageFromTarget", ({ sessionId: pageSessionId, message }: any) => {
+    if (!pageSessionId || !message) return
+    try {
+      const parsed = JSON.parse(message)
+      if (parsed.method === "Target.attachedToTarget" && parsed.params?.sessionId) {
+        const childSessionId = parsed.params.sessionId
+        const sendChild = (_: string, innerMessage: string) =>
+          pageCdp.send("Target.sendMessageToTarget", {
+            sessionId: pageSessionId,
+            message: JSON.stringify({
+              id: 10,
+              method: "Target.sendMessageToTarget",
+              params: { sessionId: childSessionId, message: innerMessage },
+            }),
+          })
+        sendChildTargetOverride(sendChild, childSessionId, overrideParams)
+      }
+    } catch {}
+  })
+
   pageCdp.on("Target.attachedToTarget", async ({ targetInfo }: any) => {
     const targetId = targetInfo?.targetId
     if (!targetId || configuredTargets.has(targetId)) return
@@ -320,6 +414,14 @@ async function attachTargetFingerprint(browser: Browser, fingerprint: BeheadFing
           id: 1,
           method: "Emulation.setUserAgentOverride",
           params: overrideParams,
+        }),
+      })
+      await pageCdp.send("Target.sendMessageToTarget", {
+        sessionId,
+        message: JSON.stringify({
+          id: 2,
+          method: "Target.setAutoAttach",
+          params: childAutoAttachParams,
         }),
       })
     } catch {
