@@ -1,5 +1,5 @@
 <div align="center">
-  <img src="./logo.png" alt="Behead Browser" width="180" />
+  <img src="./logo.svg" alt="Behead Browser" width="180" />
   <summary><h1>Behead Browser</h1></summary>
   <sup>by <b>vuln.industries</b></sup>
 </div>
