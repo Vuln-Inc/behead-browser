@@ -19,7 +19,7 @@
     "test": "bun test"
   },
   "dependencies": {
-    "cloakbrowser": "latest",
+    "cloakbrowser": "0.6.3",
     "patchright": "latest"
   },
   "devDependencies": {
