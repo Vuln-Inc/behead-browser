@@ -7,77 +7,69 @@
 ---
 
 <p align="center">
-  Headless Chromium wrapper for <a href="https://github.com/Kaliiiiiiiiii-Vinyzu/patchright">Patchright</a> that matches headed Patchright in detector tests without Xvfb. See the <a href="https://github.com/Vuln-Inc/behead-browser/tree/cloak">cloak</a> branch for hardware and GPU spoofing.
+  Run headless Chrome on <a href="https://github.com/Kaliiiiiiiiii-Vinyzu/patchright">Patchright</a> and pass bot detectors the same as a visible Chrome window, without running a virtual screen (Xvfb).
 </p>
 
 ---
 
-## Headless Leaks in Stock Patchright
+Stock headless Chrome gives itself away in three places. It puts HeadlessChrome in your browser identity headers and background workers, it falls back to software graphics (SwiftShader) even when your machine has a real graphics card, and it shrinks the virtual screen to 800x600 with no taskbar or scrollbars.
 
-Stock Patchright in headless mode avoids the CDP Runtime.enable leak, but Chromium still exposes three headless signals:
+Behead Browser fixes all three before any page script runs. On startup, it reads your real Chrome version, operating system, and hardware metadata from the installed binary, strips HeadlessChrome, and applies that identity across every page, popup, sandboxed iframe, and background worker through the Chrome DevTools Protocol (CDP). It also restores a normal desktop screen with a taskbar, visible scrollbars, and real GPU graphics when your host has one.
 
-1. HeadlessChrome appears in the User-Agent string, Client Hints headers, brand lists, and worker scopes. Setting a custom User-Agent flag on the command line blanks out high-entropy Client Hints in workers and sandboxed iframes.
-2. Headless Chromium falls back to SwiftShader software WebGL even when the host has a physical GPU.
-3. Headless Chromium defaults to an 800x600 screen with no taskbar area and hides scrollbars.
+It does not inject JavaScript patches into pages, so detectors see zero spoofed properties.
 
-## What Behead Browser Does
+## Quick Start
 
-Behead Browser fixes these signals without Xvfb, init script injection, or prototype overrides:
-
-- Reads the real browser version, OS, architecture, and Client Hints from the installed Chromium binary once per process on localhost.
-- Propagates the cleaned User-Agent and Client Hints through CDP before scripts execute in pages, popups, sandboxed iframes, dedicated workers, shared workers, and service workers, including persistent profiles.
-- Restores standard desktop screen geometry, taskbar area, and scrollbars, and uses the host GPU for WebGL when available.
-
-## Branches
-
-- `main`: Wraps stock Patchright Chromium and keeps the native host hardware and OS. Matches headed Patchright on the same host.
-- [`cloak`](https://github.com/Vuln-Inc/behead-browser/tree/cloak): Runs the CloakBrowser Chromium binary through Patchright for Linux servers without a GPU or sessions that need hardware rotation. Spoofs hardware GPUs, CPU cores, and RAM from a seed, with canvas and audio noise off by default.
-
-## Detector Benchmark
-
-Run `bun run bench` to test headed Patchright, headless Patchright, and Behead Browser against CreepJS, SannySoft, and Cloudflare Turnstile. The script exits with an error if headless Behead Browser differs from headed Patchright on any metric.
-
-| Metric | Playwright | Puppeteer Stealth | Patchright | CloakBrowser | Patchright (Headed) | Behead (main) | Behead ([cloak](https://github.com/Vuln-Inc/behead-browser/tree/cloak)) |
-| :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
-| CDP Runtime.enable | Sent | Sent | Not sent | Sent | Not sent | Not sent | Not sent |
-| CreepJS Headless | 100% | 38%+ | 67% | 0% | 0% | 0% | 0% |
-| CreepJS Stealth | 0% | 40%+ | 0% | 0% | 0% | 0% | 0% |
-| CreepJS Like-Headless | 69%+ | 56%+ | 50% | 31% | 38% (Linux) | 38% | 25% (Windows) |
-| SwiftShader WebGL | Yes | Yes | Yes | No | No | No | No (no GPU) |
-| Missing Taskbar | Yes | Yes | Yes | No | No | No | No |
-| CreepJS Lies | 0 | 12+ | 0 | 5 | 0 | 0 | 0 |
-| Worker Client Hints | HeadlessChrome | Blank | HeadlessChrome | Populated | Populated | Populated | Populated |
-| SannySoft Failures | 5 | 1 | 4 | 0 | 0 | 0 | 0 |
-| Cloudflare Turnstile | Fails | Fails | Passes | Passes | Passes | Passes | Passes |
-
-## Setup
+Install dependencies and Chrome:
 
 ```bash
 bun install
 bunx patchright install chromium
-bun test
-bun run bench
 ```
 
-## Usage
+Launch a browser session:
 
 ```ts
 import { launchBeheadBrowser, launchPersistentBeheadSession } from "./src/index.js"
 
 const browser = await launchBeheadBrowser({
-  proxy: { server: "http://127.0.0.1:8080" },
+  proxy: { server: "http://127.0.0.1:8080" }, // optional
 })
 const session = await browser.newSession()
 const page = await session.newPage()
 await page.goto("https://example.com")
 await browser.close()
 
+// Or keep cookies and login state on disk
 const persistent = await launchPersistentBeheadSession("./user-data")
-const persistentPage = await persistent.newPage()
+const savedPage = await persistent.newPage()
 await persistent.close()
 ```
 
-### Hardware Spoofing (cloak branch)
+Run `bun test` for local checks, or `bun run bench` to test against live detectors.
+
+## Benchmark
+
+`bun run bench` runs visible Patchright, stock headless Patchright, and headless Behead Browser against CreepJS, SannySoft, and Cloudflare Turnstile. It fails with an error if headless Behead Browser scores any worse than visible Patchright.
+
+| Check | Playwright | Puppeteer Stealth | Patchright | CloakBrowser | Patchright (Visible) | Behead (main) | Behead ([cloak](https://github.com/Vuln-Inc/behead-browser/tree/cloak)) |
+| :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
+| DevTools leak (Runtime.enable) | Leaked | Leaked | Clean | Leaked | Clean | Clean | Clean |
+| CreepJS Headless score | 100% | 38%+ | 67% | 0% | 0% | 0% | 0% |
+| CreepJS Stealth score | 0% | 40%+ | 0% | 0% | 0% | 0% | 0% |
+| CreepJS Like-Headless score | 69%+ | 56%+ | 50% | 31% | 38% (Linux) | 38% | 25% (Windows) |
+| Software graphics (SwiftShader) | Yes | Yes | Yes | No | No | No | No (no GPU needed) |
+| Missing taskbar | Yes | Yes | Yes | No | No | No | No |
+| CreepJS Lies | 0 | 12+ | 0 | 5 | 0 | 0 | 0 |
+| Worker browser metadata | HeadlessChrome | Blank | HeadlessChrome | Populated | Populated | Populated | Populated |
+| SannySoft failed checks | 5 | 1 | 4 | 0 | 0 | 0 | 0 |
+| Cloudflare Turnstile | Fails | Fails | Passes | Passes | Passes | Passes | Passes |
+
+## Hardware Spoofing (cloak branch)
+
+The `main` branch uses your machine's real operating system and graphics card. If you run on a Linux server without a graphics card, or need each session to look like a different computer, switch to the [`cloak`](https://github.com/Vuln-Inc/behead-browser/tree/cloak) branch.
+
+It pairs Patchright with the CloakBrowser Chromium binary to spoof real graphics cards, CPU core counts, and RAM from a seed number, with canvas and audio noise turned off by default so CreepJS still reports zero lies.
 
 ```bash
 git checkout cloak && bun install
