@@ -14,7 +14,7 @@
 
 Patchright hides Playwright's automation hooks, but headless Chrome still gets flagged. Sites catch HeadlessChrome in background workers and sandboxed iframes, or spot the default headless screen and software graphics.
 
-Behead Browser fixes those tells at launch. It copies your installed Chrome identity into every tab and worker. It also sets a normal desktop screen and uses your host GPU.
+Behead Browser fixes those tells at launch. It copies your installed Chrome identity into every tab and worker so detectors see a real browser instead of HeadlessChrome. It sets a desktop screen with a taskbar and uses your host GPU so WebGL and display checks pass.
 
 ## Quick Start
 
@@ -67,7 +67,7 @@ Run `bun test` for local checks, or `bun run bench` to test against live detecto
 
 The `main` branch uses your real machine's OS and graphics card. If you run on a Linux server with no GPU, or need each session to look like a different computer, use the [`cloak`](https://github.com/Vuln-Inc/behead-browser/tree/cloak) branch.
 
-It runs CloakBrowser's Chromium binary through Patchright to spoof the GPU and CPU from a seed. Canvas and audio stay untouched by default so CreepJS reports 0 lies.
+It runs CloakBrowser's Chromium binary through Patchright to spoof the GPU and CPU from a seed, removing SwiftShader leaks on servers without a graphics card. Canvas and audio stay untouched by default so CreepJS reports 0 lies.
 
 ```bash
 git checkout cloak && bun install
