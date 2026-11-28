@@ -12,11 +12,11 @@
 
 ---
 
-Stock headless Chrome gives itself away in three places. It puts HeadlessChrome in your browser identity headers and background workers, it falls back to software graphics (SwiftShader) even when your machine has a real graphics card, and it shrinks the virtual screen to 800x600 with no taskbar or scrollbars.
+On startup, Behead Browser reads the real version and OS metadata from your installed Chrome binary and removes HeadlessChrome.
 
-Behead Browser fixes all three before any page script runs. On startup, it reads your real Chrome version, operating system, and hardware metadata from the installed binary, strips HeadlessChrome, and applies that identity across every page, popup, sandboxed iframe, and background worker through the Chrome DevTools Protocol (CDP). It also restores a normal desktop screen with a taskbar, visible scrollbars, and real GPU graphics when your host has one.
+It sends that metadata through the Chrome DevTools Protocol before scripts run. Every page, popup, sandboxed iframe, and background worker gets the same identity without JavaScript injection.
 
-It does not inject JavaScript patches into pages, so detectors see zero spoofed properties.
+It sets a standard 1920x1080 desktop screen with a taskbar and visible scrollbars. When the host has a graphics card, it uses the real GPU instead of software graphics (SwiftShader).
 
 ## Quick Start
 
