@@ -12,11 +12,9 @@
 
 ---
 
-On startup, Behead Browser reads the real version and OS metadata from your installed Chrome binary and removes HeadlessChrome.
+Patchright hides Playwright's automation hooks, but running Chrome headless still gets flagged. Sites catch the HeadlessChrome identity in background workers and sandboxed iframes, or spot the default headless screen and software graphics.
 
-It sends that metadata through the Chrome DevTools Protocol before scripts run. Every page, popup, sandboxed iframe, and background worker gets the same identity without JavaScript injection.
-
-It sets a standard 1920x1080 desktop screen with a taskbar and visible scrollbars. When the host has a graphics card, it uses the real GPU instead of software graphics (SwiftShader).
+Behead Browser fixes those headless tells at launch without a virtual screen (Xvfb) or injected JavaScript patches. It mirrors your real installed Chrome identity across every tab, iframe, and worker, and restores normal desktop display and GPU behavior so headless runs match a visible Chrome window.
 
 ## Quick Start
 
@@ -67,9 +65,9 @@ Run `bun test` for local checks, or `bun run bench` to test against live detecto
 
 ## Hardware Spoofing (cloak branch)
 
-The `main` branch uses your machine's real operating system and graphics card. If you run on a Linux server without a graphics card, or need each session to look like a different computer, switch to the [`cloak`](https://github.com/Vuln-Inc/behead-browser/tree/cloak) branch.
+The `main` branch uses your real machine's OS and graphics card. If you run on a Linux server with no GPU, or need each session to look like a different computer, use the [`cloak`](https://github.com/Vuln-Inc/behead-browser/tree/cloak) branch.
 
-It pairs Patchright with the CloakBrowser Chromium binary to spoof real graphics cards, CPU core counts, and RAM from a seed number, with canvas and audio noise turned off by default so CreepJS still reports zero lies.
+It runs CloakBrowser's patched Chromium binary through Patchright to rotate GPU, CPU, and RAM hardware profiles from a seed, with canvas and audio noise off by default to avoid detector lies.
 
 ```bash
 git checkout cloak && bun install
