@@ -14,7 +14,7 @@
 
 Patchright hides Playwright's automation hooks, but headless Chrome still gets flagged. Sites catch HeadlessChrome in background workers and sandboxed iframes, or spot the default headless screen and software graphics.
 
-Behead Browser fixes those tells at launch. It copies your installed Chrome identity into every tab and worker so detectors see a real browser instead of HeadlessChrome. It sets a desktop screen with a taskbar and uses your host GPU so WebGL and display checks pass.
+Behead Browser fixes those tells at launch. It reads the clean version and OS strings from Patchright's Chromium binary and applies them to every tab and worker so detectors see a real browser instead of HeadlessChrome. It sets a desktop screen with a taskbar and enables hardware WebGL so display and graphics checks pass.
 
 ## Quick Start
 
