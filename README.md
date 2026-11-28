@@ -12,9 +12,9 @@
 
 ---
 
-Patchright hides Playwright's automation hooks, but running Chrome headless still gets flagged. Sites catch the HeadlessChrome identity in background workers and sandboxed iframes, or spot the default headless screen and software graphics.
+Patchright hides Playwright's automation hooks, but headless Chrome still gets flagged. Sites catch HeadlessChrome in background workers and sandboxed iframes, or spot the default headless screen and software graphics.
 
-Behead Browser fixes those headless tells at launch without a virtual screen (Xvfb) or injected JavaScript patches. It mirrors your real installed Chrome identity across every tab, iframe, and worker, and restores normal desktop display and GPU behavior so headless runs match a visible Chrome window.
+Behead Browser fixes those tells at launch. It copies your installed Chrome identity into every tab and worker. It also sets a normal desktop screen and uses your host GPU.
 
 ## Quick Start
 
@@ -48,7 +48,7 @@ Run `bun test` for local checks, or `bun run bench` to test against live detecto
 
 ## Benchmark
 
-`bun run bench` runs visible Patchright, stock headless Patchright, and headless Behead Browser against CreepJS, SannySoft, and Cloudflare Turnstile. It fails with an error if headless Behead Browser scores any worse than visible Patchright.
+`bun run bench` compares visible Patchright and headless Behead Browser against live bot detectors. It exits with an error if headless Behead Browser scores worse than visible Patchright.
 
 | Check | Playwright | Puppeteer Stealth | Patchright | CloakBrowser | Patchright (Visible) | Behead (main) | Behead ([cloak](https://github.com/Vuln-Inc/behead-browser/tree/cloak)) |
 | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
@@ -67,7 +67,7 @@ Run `bun test` for local checks, or `bun run bench` to test against live detecto
 
 The `main` branch uses your real machine's OS and graphics card. If you run on a Linux server with no GPU, or need each session to look like a different computer, use the [`cloak`](https://github.com/Vuln-Inc/behead-browser/tree/cloak) branch.
 
-It runs CloakBrowser's patched Chromium binary through Patchright to rotate GPU, CPU, and RAM hardware profiles from a seed, with canvas and audio noise off by default to avoid detector lies.
+It runs CloakBrowser's Chromium binary through Patchright to spoof the GPU and CPU from a seed. Canvas and audio stay untouched by default so CreepJS reports 0 lies.
 
 ```bash
 git checkout cloak && bun install
